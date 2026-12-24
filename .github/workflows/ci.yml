@@ -1,8 +1,10 @@
 name: ci
 on:
   pull_request:
+    paths-ignore: &docs ['**.md']
   push:
     branches: [main]
+    paths-ignore: *docs
 
 permissions:
   contents: read
@@ -11,6 +13,7 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# security.yml builds the images.
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -34,13 +37,3 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check # formatter, linter, type check, build, tests
-
-  image:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: docker build --target migrate .
-      - run: docker build .
