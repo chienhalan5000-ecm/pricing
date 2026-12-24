@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { secretFile, Service, TestDatabase } from './support.ts';
+
+let database: TestDatabase;
+let service: Service;
+before(async () => {
+  database = await TestDatabase.create();
+  service = await Service.start({ DATABASE_URL_FILE: secretFile(database.url('app')) });
+});
+after(async () => {
+  await service.stop();
+  await database.drop();
+});
+
+type Problem = { type: string; title: string; status: number; detail?: string; errors?: string[]; trace_id: string };
+
+async function problem(response: Response, status: number): Promise<Problem> {
+  assert.equal(response.status, status);
+  assert.equal(response.headers.get('content-type'), 'application/problem+json');
+  const body = (await response.json()) as Problem;
+  assert.equal(body.status, status);
+  assert.match(body.trace_id, /^[0-9a-f]{32}$/);
+  return body;
+}
+
+const id = crypto.randomUUID();
+
+test('refuses unknown and wrong fields and names them', async () => {
+  const unknown = await problem(await service.post('/dev/ping', { id, version: 7 }), 422);
+  assert.match(unknown.errors?.join() ?? '', /version/);
+  const wrong = await problem(await service.post('/dev/ping', { id: 'x' }), 422);
+  assert.match(wrong.errors?.join() ?? '', /^id: /);
+  await problem(await service.post('/dev/ping', '[]'), 422);
+});
+
+test('answers problem+json when the request does not reach a handler', async () => {
+  await problem(await service.post('/dev/ping', '{"id":'), 400);
+  await problem(await service.post('/dev/ping', { id: 'x'.repeat(200_000) }), 413);
+  await problem(await fetch(`${service.url}/nothing`), 404);
+  await problem(await fetch(`${service.url}/%zz`), 400);
+});
+
+test('hides the cause of a failure from the client and logs it with the trace id', async () => {
+  await database.admin.query('ALTER TABLE dev_ping ADD CONSTRAINT secret_rule CHECK (version < 0)');
+  const body = await problem(await service.post('/dev/ping', { id }), 500);
+  assert.deepEqual(Object.keys(body).toSorted(), ['status', 'title', 'trace_id', 'type']);
+
+  const line = service.logs.find(({ level, trace_id }) => level === 'ERROR' && trace_id === body.trace_id);
+  assert.match(JSON.stringify(line), /23514/); // the SQLSTATE of a check violation
+  assert.match(line?.span_id ?? '', /^[0-9a-f]{16}$/);
+  // PostgreSQL quotes column values in its error texts.
+  assert.doesNotMatch(service.output.join(), new RegExp(id));
+});

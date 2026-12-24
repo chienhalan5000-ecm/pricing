@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { secretFile, Service, TestDatabase } from './support.ts';
+
+let database: TestDatabase;
+let service: Service;
+before(async () => {
+  database = await TestDatabase.create();
+  service = await Service.start({ DATABASE_URL_FILE: secretFile(database.url('app')) });
+});
+after(async () => {
+  await service.stop();
+  await database.drop();
+});
+
+const TRACE = '4bf92f3577b34da6a3ce929d0e0e4736';
+type OutboxRow = { event_id: string; type: string; version: string; payload: unknown; traceparent: string };
+
+async function outbox(id: string): Promise<OutboxRow[]> {
+  const { rows } = await database.admin.query<OutboxRow>('SELECT * FROM outbox WHERE aggregate_id = $1 ORDER BY id', [
+    id,
+  ]);
+  return rows;
+}
+
+async function storedVersion(id: string): Promise<number> {
+  const { rows } = await database.admin.query<{ version: string }>('SELECT version FROM dev_ping WHERE id = $1', [id]);
+  return Number(rows[0]?.version ?? 0);
+}
+
+test('stores the row and its event', async () => {
+  const id = crypto.randomUUID();
+  for (const version of [1, 2]) {
+    const response = await service.post('/dev/ping', { id }, { traceparent: `00-${TRACE}-00f067aa0ba902b7-01` });
+    assert.equal(response.status, 202);
+    assert.deepEqual(await response.json(), { id, version });
+  }
+  assert.equal(await storedVersion(id), 2);
+  const events = await outbox(id);
+  assert.deepEqual(
+    events.map(({ type, version, payload }) => ({ type, version, payload })),
+    [
+      { type: 'pricing.dev.pinged', version: '1', payload: { id, version: 1 } },
+      { type: 'pricing.dev.pinged', version: '2', payload: { id, version: 2 } },
+    ],
+  );
+  assert.equal(new Set(events.map((event) => event.event_id)).size, 2);
+  for (const event of events) assert.match(event.traceparent, new RegExp(`^00-${TRACE}-[0-9a-f]{16}-01$`));
+});
+
+test('uses one aggregate id however the client writes the uuid', async () => {
+  const id = crypto.randomUUID();
+  await service.post('/dev/ping', { id: id.toUpperCase() });
+  await service.post('/dev/ping', { id });
+  assert.deepEqual(
+    (await outbox(id)).map(({ version }) => version),
+    ['1', '2'],
+  );
+});
+
+test('stores nothing when the event cannot be stored', async () => {
+  const id = crypto.randomUUID();
+  await service.post('/dev/ping', { id });
+  await database.admin.query('ALTER TABLE outbox RENAME TO outbox_away');
+  assert.equal((await service.post('/dev/ping', { id })).status, 500);
+  await database.admin.query('ALTER TABLE outbox_away RENAME TO outbox');
+  assert.equal(await storedVersion(id), 1);
+});
+
+test('gives parallel pings of one id versions without gaps, in outbox order', async () => {
+  const id = crypto.randomUUID();
+  const responses = await Promise.all(Array.from({ length: 300 }, () => service.post('/dev/ping', { id })));
+  assert.ok(responses.every(({ status }) => status === 202));
+  const answers = (await Promise.all(responses.map((response) => response.json()))) as { version: number }[];
+  const expected = Array.from({ length: 300 }, (_, index) => index + 1);
+  assert.deepEqual(
+    answers.map(({ version }) => version).toSorted((a, b) => a - b),
+    expected,
+  );
+  assert.deepEqual(
+    (await outbox(id)).map(({ version }) => Number(version)),
+    expected,
+  );
+});
+
+test('does not exist in production', async () => {
+  const production = await Service.start({ APP_ENV: 'production', DATABASE_URL_FILE: secretFile(database.url('app')) });
+  assert.equal((await production.post('/dev/ping', { id: crypto.randomUUID() })).status, 404);
+  await production.stop();
+});

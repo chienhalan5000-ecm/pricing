@@ -1,0 +1,7 @@
+{
+  "dialect": "postgres",
+  "outFile": "src/database.types.ts",
+  "excludePattern": "schema_migrations",
+  "logLevel": "error",
+  "typeMapping": { "int8": "number" }
+}
