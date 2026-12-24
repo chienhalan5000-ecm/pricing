@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { request } from 'node:http';
 import { after, before, test } from 'node:test';
 import { secretFile, Service, TestDatabase } from './support.ts';
 
@@ -31,17 +33,16 @@ test('finishes the running request on SIGTERM and takes no new one', async () =>
 });
 
 test('stops within 10 seconds even when a request hangs', async () => {
-  await database.admin.query(`ALTER ROLE pricing_app IN DATABASE ${database.name} SET statement_timeout = '1min'`);
   const service = await Service.start({ DATABASE_URL_FILE: secretFile(database.url('app')) });
-  const id = crypto.randomUUID();
-  await service.post('/dev/ping', { id });
-  await database.admin.query('BEGIN');
-  await database.admin.query('SELECT FROM dev_ping WHERE id = $1 FOR UPDATE', [id]);
-  const running = service.post('/dev/ping', { id }).catch(() => 'cut');
+  const running = request(`${service.url}/dev/ping`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+  });
+  const cut = once(running, 'error');
+  running.write('{"id":'); // and never the rest
   await sleep(300);
   const start = performance.now();
   assert.equal(await service.stop(), 1);
   assert.ok(performance.now() - start < 10_000);
-  assert.equal(await running, 'cut');
-  await database.admin.query('ROLLBACK');
+  await cut;
 });

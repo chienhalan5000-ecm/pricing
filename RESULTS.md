@@ -11,12 +11,12 @@ and on docs.nestjs.com.
 ## Tests
 
 First run against an empty Nest application: 27 tests, 23 failed (`404 !== 202`, `404 !== 422`, `no http span`, process
-does not stop on a wrong setting, ...). Now:
+does not stop on a wrong setting, ...). After the review below:
 
     $ npm run check
     Found 0 warnings and 0 errors.
-    ✔ ... 27 lines
-    ℹ tests 27   ℹ pass 27   ℹ fail 0   ℹ duration_ms 11349
+    ✔ ... 37 lines
+    ℹ tests 37   ℹ pass 37   ℹ fail 0   ℹ duration_ms 28881
 
 `npm audit`: 0 vulnerabilities. `actionlint` accepts `ci.yml`. The outbox migration contains `infra/relay/schema/outbox.sql`
 byte for byte.
@@ -63,13 +63,59 @@ name `http.status_code`; the service sends `http.response.status_code`, as the t
 
 Database outages, eight pings at once:
 
-| State                   | Pings                                                 | `/readyz`     |
-| ----------------------- | ----------------------------------------------------- | ------------- |
-| frozen (`docker pause`) | 500 after 2 s (no free connection) or 6 s (no answer) | 503 after 1 s |
-| running again           | 202 in 20 to 50 ms, without a restart                 | 200           |
-| stopped                 | 500 in 20 to 40 ms                                    | 503           |
+| State                   | Pings                                                                         | `/readyz`     |
+| ----------------------- | ----------------------------------------------------------------------------- | ------------- |
+| frozen (`docker pause`) | 503 after 2 s (no free or new connection) or 6 s (a sent query has no answer) | 503 after 1 s |
+| running again           | 202 in 13 to 24 ms, without a restart                                         | 200           |
+| stopped                 | 503 in 9 to 27 ms                                                             | 503           |
 
-A client that got a 500 while the database was frozen cannot know whether its change was stored.
+A client that got a 503 while the database was frozen cannot know whether its change was stored.
+
+## Review before other services copy this (2026-12-24)
+
+Tests came first. Before the fixes, 9 of 36 tests failed.
+
+**A write that reported success was lost.** After `query_timeout`, pg stops waiting but the query stays on the wire, and
+Kysely puts the connection back into the pool. When the frozen PostgreSQL goes on, it runs the old `BEGIN`, and the next
+plain write lands in a transaction that nobody commits. `test/outage.test.ts` puts a small TCP proxy between service and
+database that stops forwarding: the insert returned its row, another session saw `0 !== 1`. Now `SafeClient` in
+`database.module.ts` ends a connection whose query timed out, and the pool opens a new one. The same run with
+`docker pause` instead of the proxy:
+
+    frozen BEGIN DatabaseUnavailable
+    write [{"id":"e98605ea-..."}]   other session sees [ { n: 1 } ]
+    after 8 x 202                   dev_ping version 9, outbox events 9
+
+`client.end()` is used instead of destroying the socket directly: it is public, it also cuts a connection with a running
+query, and the pool sees at once that the connection is unusable. pg offers no error code, so the message
+`Query read timeout` is compared; a changed text turns three tests red.
+
+**COMMIT without an answer.** The service answers 503 after 6 s, before it was 500 after 12 s because `ROLLBACK` waited for the
+same dead connection. The row and its event are stored together or not at all, and the caller may repeat the request. The
+detail text says so. `/dev/ping` counts a repeat as a new ping; a real write that must not happen twice needs its own key.
+
+**The process stopped when PostgreSQL closed a connection in use.** Found by the new tests, not by the review: the pool listens
+for lost connections only while they are idle, so ending the backend of a running request killed the service. Fixed, the
+request gets a 503.
+
+**500 became 503 when the database does not answer.** Known by where the error comes from: no connection, a connection
+that is gone, or SQLSTATE 08xxx, 53300 and 57P01 to 57P03. A missing table, a broken constraint, an unreadable value and a
+refused password stay 500. So does a statement that PostgreSQL itself stops after 5 seconds (57014): it did answer.
+
+**Unknown query parameters are refused on every route.** `query.guard.ts` is global and compares the request with what the
+handler declares through `@Query`. Validating only in the pipe was not enough: Nest does not call it for a route without
+`@Query`. The guard reads the metadata of Nest's decorators, which is not a documented interface; `test/query.test.ts` covers it.
+
+**Changed tests.** `/dev/ping?phone=...` now expects 422, and the number must still appear in no span and no log line. The test
+for a hanging request used a locked row; that request now ends with a 503 after 6 s, before the 8 s limit, so
+the test sends half a body instead. It passes with the old database code too.
+
+**Do the new tests notice a defect?** Six were made on purpose: connection kept after a timeout, no listener on a connection in
+use, every database error as 503, connection errors as 500, guard switched off, no time limit for the stop. Each turned its
+tests red.
+
+The migration check in `ci.yml` is the one of `search`. Run in a small repository: new file exit 0; edited, deleted and
+renamed file exit 1.
 
 ## Choices
 
@@ -131,7 +177,7 @@ for `node:trixie-slim`.
 ## Not proven
 
 - The way through the relay and Kafka to `search`: the relay was not running. The rows wait in `outbox`.
-- `ci.yml` has not run on GitHub. Its commands ran on the PC.
+- `ci.yml` with the migration check has not run on GitHub. Its commands ran on the PC.
 - Load, and memory under load. TLS to PostgreSQL.
 - A client library that is published only as ES module would not be traced without the loader.
 - Two `INSERT` spans of one request look the same: the instrumentation does not set `db.query.summary`.

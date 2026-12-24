@@ -12,8 +12,11 @@ const LEVELS: Record<LogLevel, string> = {
 };
 
 /** PostgreSQL quotes column values in its messages, so only its error code and the names of things are kept. */
-function describe(error: Error) {
-  if (!(error instanceof DatabaseError)) return { name: error.name, stack: error.stack };
+function describe(error: Error): object {
+  if (!(error instanceof DatabaseError)) {
+    const cause = error.cause instanceof Error ? describe(error.cause) : undefined;
+    return { name: error.name, stack: error.stack, cause };
+  }
   const { code, table, constraint } = error;
   return {
     name: 'DatabaseError',

@@ -32,6 +32,7 @@ diag.setLogger(
 
 const app = await NestFactory.create(AppModule.forRoot(config), new NodeAdapter(), { logger });
 
+// The longest parts of a stop follow each other: a Kafka consumer gets 6 s at most, then sending the last traces takes up to 2 s.
 async function stop(): Promise<void> {
   logger.log('Stopping');
   setTimeout(() => {

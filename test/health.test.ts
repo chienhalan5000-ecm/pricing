@@ -10,8 +10,11 @@ after(() => database.drop());
 
 test('is healthy and ready with its database', async () => {
   const service = await Service.start({ DATABASE_URL_FILE: secretFile(database.url('app')) });
-  assert.equal((await fetch(`${service.url}/healthz`)).status, 200);
-  assert.equal((await fetch(`${service.url}/readyz`)).status, 200);
+  for (const path of ['/healthz', '/readyz']) {
+    const response = await fetch(service.url + path);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { status: 'ok' });
+  }
   await service.stop();
 });
 

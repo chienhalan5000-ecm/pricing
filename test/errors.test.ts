@@ -41,6 +41,28 @@ test('answers problem+json when the request does not reach a handler', async () 
   await problem(await fetch(`${service.url}/%zz`), 400);
 });
 
+test('refuses a query parameter that the route does not declare, on every route', async () => {
+  const responses = [
+    await service.post('/dev/ping?phone=0912345678', { id }),
+    await fetch(`${service.url}/healthz?phone=0912345678`),
+    await fetch(`${service.url}/readyz?phone=0912345678`),
+  ];
+  for (const response of responses) {
+    assert.deepEqual((await problem(response, 422)).errors, ['phone: unknown query parameter']);
+  }
+});
+
+test('keeps 500 for our own mistakes while the database answers', async () => {
+  const large = crypto.randomUUID();
+  await service.post('/dev/ping', { id: large });
+  await database.admin.query('UPDATE dev_ping SET version = 9007199254740992 WHERE id = $1', [large]);
+  await problem(await service.post('/dev/ping', { id: large }), 500); // the answer cannot be read
+  await database.admin.query('ALTER TABLE dev_ping RENAME TO dev_ping_away');
+  await problem(await service.post('/dev/ping', { id }), 500); // no such table
+  await database.admin.query('ALTER TABLE dev_ping_away RENAME TO dev_ping');
+  await database.admin.query('DELETE FROM dev_ping');
+});
+
 test('hides the cause of a failure from the client and logs it with the trace id', async () => {
   await database.admin.query('ALTER TABLE dev_ping ADD CONSTRAINT secret_rule CHECK (version < 0)');
   const body = await problem(await service.post('/dev/ping', { id }), 500);

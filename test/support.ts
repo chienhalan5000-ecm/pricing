@@ -3,7 +3,7 @@ import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, connect as connectTo, createServer as createTcpServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -79,6 +79,67 @@ export class TestDatabase {
     const root = await connect(superuser!);
     await root.query(`DROP DATABASE ${this.name} WITH (FORCE)`);
     await root.end();
+  }
+}
+
+/**
+ * Stands between the service and PostgreSQL and behaves like a paused server: connections stay open and accept what is
+ * sent, and nothing answers. `thaw()` delivers everything in the order it was sent, as the kernel does for PostgreSQL.
+ */
+export class Proxy {
+  #held: (() => void)[] | null = null;
+  #trigger: string | null = null;
+  readonly #target = new URL(superuser!);
+  readonly #server = createTcpServer((client) => {
+    const server = connectTo(Number(this.#target.port || 5432), this.#target.hostname);
+    client.on('data', (data) => {
+      if (this.#trigger && data.includes(this.#trigger)) this.freeze();
+      this.#pass(() => server.write(data));
+    });
+    server.on('data', (data) => this.#pass(() => client.write(data)));
+    client.on('close', () => this.#pass(() => server.end()));
+    server.on('close', () => this.#pass(() => client.destroy()));
+    for (const socket of [client, server]) socket.on('error', () => {}); // 'close' follows
+  });
+
+  static async start(): Promise<Proxy> {
+    const proxy = new Proxy();
+    proxy.#server.listen(0, '127.0.0.1');
+    await once(proxy.#server, 'listening');
+    return proxy;
+  }
+
+  #pass(action: () => void): void {
+    if (this.#held) this.#held.push(action);
+    else action();
+  }
+
+  /** The same database, reached through this proxy. */
+  url(url: string): string {
+    const through = new URL(url);
+    through.host = `127.0.0.1:${(this.#server.address() as AddressInfo).port}`;
+    return through.href;
+  }
+
+  freeze(): void {
+    this.#held ??= [];
+  }
+
+  /** Freezes as soon as the service sends this text; the text itself is held back too. */
+  freezeAt(text: string): void {
+    this.#trigger = text;
+  }
+
+  thaw(): void {
+    const held = this.#held ?? [];
+    this.#held = null;
+    this.#trigger = null;
+    for (const action of held) action();
+  }
+
+  stop(): void {
+    this.thaw();
+    this.#server.close();
   }
 }
 
