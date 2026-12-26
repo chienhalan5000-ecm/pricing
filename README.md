@@ -25,6 +25,8 @@ It listens on `http://pricing:8080` inside the network `ecm-dev`. Traces are in 
 ## Layout
 
     src/
+      price/, quote/         prices of the sellers, quotes for the checkout
+      caller.guard.ts        checks the token; every route says with `@Allow()` who may call it
       dev-ping/              one folder per feature: module, controller (HTTP, input schema), service (rules, queries)
       main.ts                start and stop
       tracing.ts             OpenTelemetry; stays the first import of main.ts and imports no application code
@@ -70,6 +72,7 @@ Rules that are easy to miss:
 | -------------------------------------------------- | --------------------------------------------------------------------------- |
 | `APP_ENV`                                          | `dev` or `production`. `/dev/ping` exists only in `dev`                     |
 | `DATABASE_URL_FILE`                                | path of a file with the `postgres://` URL of `pricing_app`                  |
+| `IDENTITY_PUBLIC_KEY_FILE`                         | path of the Ed25519 public key (PEM) that checks the tokens of `identity`   |
 | `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT` | name in traces, and the collector, for example `http://otel-collector:4318` |
 | `PORT`                                             | default 8080                                                                |
 

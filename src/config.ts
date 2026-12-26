@@ -17,6 +17,10 @@ const environment = z.object({
   DATABASE_URL_FILE: secretFile.pipe(
     z.url({ protocol: /^postgres(ql)?$/, error: 'the file holds no postgres:// URL' }),
   ),
+  /** Ed25519, PEM. `identity` holds the private key. */
+  IDENTITY_PUBLIC_KEY_FILE: secretFile.pipe(
+    z.string().startsWith('-----BEGIN PUBLIC KEY-----', 'the file holds no public key'),
+  ),
   // Read by the OpenTelemetry SDK in tracing.ts, checked here.
   OTEL_SERVICE_NAME: z.string().min(1),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.url({ protocol: /^https?$/ }),

@@ -11,6 +11,7 @@ const cases: [name: string, problem: string, env: Record<string, string>][] = [
   ['DATABASE_URL_FILE', 'is an empty file', { DATABASE_URL_FILE: secretFile('') }],
   ['DATABASE_URL_FILE', 'holds no URL', { DATABASE_URL_FILE: secretFile('hunter2') }],
   ['DATABASE_URL_FILE', 'is for MySQL', { DATABASE_URL_FILE: secretFile('mysql://pricing_app:hunter2@db/pricing_db') }],
+  ['IDENTITY_PUBLIC_KEY_FILE', 'holds no key', { ...good, IDENTITY_PUBLIC_KEY_FILE: secretFile('hunter2') }],
   ['APP_ENV', 'is unknown', { ...good, APP_ENV: 'staging' }],
   ['OTEL_SERVICE_NAME', 'is empty', { ...good, OTEL_SERVICE_NAME: '' }],
   ['OTEL_EXPORTER_OTLP_ENDPOINT', 'has no scheme', { ...good, OTEL_EXPORTER_OTLP_ENDPOINT: 'otel-collector:4318' }],

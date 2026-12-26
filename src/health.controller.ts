@@ -1,8 +1,10 @@
 import { Controller, Get, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { sql } from 'kysely';
+import { Allow } from './caller.guard.js';
 import { Database } from './database.module.js';
 
 @Controller()
+@Allow('everybody')
 export class HealthController {
   private readonly logger = new Logger(HealthController.name);
 

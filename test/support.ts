@@ -1,5 +1,6 @@
 // Tests run the built service as its own process against a real PostgreSQL, the way production does.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -21,6 +22,19 @@ export function secretFile(content: string): string {
   const path = join(directory, crypto.randomUUID());
   writeFileSync(path, content);
   return path;
+}
+
+const identity = generateKeyPairSync('ed25519');
+const identityKey = secretFile(identity.publicKey.export({ type: 'spki', format: 'pem' }));
+
+/** The header that `identity` would make the caller send. */
+export function as(claims: Record<string, unknown>): { authorization: string } {
+  const token = [{ alg: 'EdDSA' }, { iss: 'identity', aud: 'pricing', exp: Date.now() / 1000 + 300, ...claims }]
+    .map((part) => Buffer.from(JSON.stringify(part)).toString('base64url'))
+    .join('.');
+  return {
+    authorization: `Bearer ${token}.${sign(null, Buffer.from(token), identity.privateKey).toString('base64url')}`,
+  };
 }
 
 export async function connect(url: string): Promise<Client> {
@@ -156,6 +170,7 @@ export class Service {
     this.child = spawn(process.execPath, ['dist/main.js'], {
       env: {
         APP_ENV: 'dev',
+        IDENTITY_PUBLIC_KEY_FILE: identityKey,
         PORT: '0',
         OTEL_SERVICE_NAME: 'pricing',
         OTEL_EXPORTER_OTLP_ENDPOINT: 'http://127.0.0.1:9', // nothing listens there: tests run without a collector
@@ -203,9 +218,9 @@ export class Service {
     return this.exited;
   }
 
-  post(path: string, body: unknown, headers: Record<string, string> = {}): Promise<Response> {
+  post(path: string, body: unknown, headers: Record<string, string> = {}, method = 'POST'): Promise<Response> {
     return fetch(this.url + path, {
-      method: 'POST',
+      method,
       headers: { 'content-type': 'application/json', ...headers },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     });

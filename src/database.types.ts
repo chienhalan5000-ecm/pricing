@@ -40,7 +40,30 @@ export interface Outbox {
   version: number;
 }
 
+export interface Price {
+  amount: number;
+  cost_amount: number;
+  currency: string;
+  shop_id: string;
+  sku_id: string;
+  version: number;
+}
+
+export interface Quote {
+  buyer_id: string;
+  created_at: Generated<Timestamp>;
+  currency: string;
+  id: string;
+  quantity: number;
+  request_key: string;
+  sku_id: string;
+  total_amount: number;
+  unit_amount: number;
+}
+
 export interface DB {
   dev_ping: DevPing;
   outbox: Outbox;
+  price: Price;
+  quote: Quote;
 }

@@ -19,7 +19,7 @@ async function tables(): Promise<string[]> {
 }
 
 test('migrates up, down and up again', async () => {
-  const all = ['dev_ping', 'outbox', 'schema_migrations'];
+  const all = ['dev_ping', 'outbox', 'price', 'quote', 'schema_migrations'];
   database.dbmate('migrate', '--strict');
   assert.deepEqual(await tables(), all);
   for (const _ of readdirSync('db/migrations')) database.dbmate('rollback');
