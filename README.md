@@ -49,7 +49,8 @@ It listens on `http://pricing:8080` inside the network `ecm-dev`. Traces are in 
 Rules that are easy to miss:
 
 - Input: `@Body({ schema })` with `z.strictObject`, so unknown fields are refused. A parameter without `schema` is not checked.
-- Every body is read as JSON, whatever its content type says. Anything else gets a 400, and more than 100 kB a 413.
+- Every body is read as JSON, whatever its content type says. Anything else gets a 400, more than 100 kB a 413,
+  and a charset other than UTF or an unknown `Content-Encoding` a 415. No body at all counts as `{}`.
 - Query parameters: declare them with `@Query('name')` or `@Query({ schema: z.strictObject({ ... }) })`. Any other one gets a
   422, also on a route without `@Query`. A schema that is not a plain `z.object` or `z.strictObject` declares nothing.
 - Events: change the aggregate row first, then call `addToOutbox` with the same transaction. Take `aggregateId` from the
@@ -58,7 +59,7 @@ Rules that are easy to miss:
 - No answer from the database becomes a 503 by itself. The change may or may not be stored, because even a COMMIT can go
   unanswered. The caller may repeat the request, so a write that must not happen twice needs a key that recognises the repeat.
 - A Kafka consumer has to stop within 6 s: `main.ts` ends the process after 8 s, and gives the last traces 2 s. What the
-  collector has not taken by then is lost, with the log line `The last traces were not sent in time`.
+  collector has not taken by then is lost, with the log line `Not all of the last traces were sent`.
 - Logs: `new Logger(Name)`, then `logger.error('What failed', error, { order_id })`. Never log a payload or personal data.
 - Raw `sql` is not checked by the compiler, so it needs a test.
 - Never use `import type` for a class that Nest injects.

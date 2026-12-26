@@ -47,7 +47,7 @@ test('stops within 10 seconds even when a request hangs', async () => {
   await cut;
 });
 
-/** Starts a service and leaves more traces waiting than one export takes (512 spans). A ping makes 6 spans. */
+/** Starts a service and makes 1,800 spans, 6 for each ping. One export takes 512, so the others wait for its answer. */
 async function serviceWithTraces(collector: { url: string }): Promise<Service> {
   const service = await Service.start({
     DATABASE_URL_FILE: secretFile(database.url('app')),
@@ -70,17 +70,17 @@ for (const [name, connections] of [
     assert.equal(await service.stop(), 0);
     const took = performance.now() - start;
     assert.ok(took < 3000, `took ${took} ms`);
-    assert.ok(!service.logs.some(({ level }) => level === 'ERROR'), service.output.join('\n'));
+    assert.equal(service.logs.at(-1)?.msg, 'Not all of the last traces were sent');
     await collector.stop();
   });
 }
 
 test('sends every waiting trace before it stops', async () => {
   const collector = await Collector.start();
-  const service = await serviceWithTraces(collector);
   collector.answersAfter = 1000; // slow, but it works
+  const service = await serviceWithTraces(collector);
   assert.equal(await service.stop(), 0);
-  assert.ok(!service.output.some((line) => line.includes('not sent in time')), 'did not wait for the collector');
+  assert.ok(!service.logs.some(({ msg }) => msg === 'Not all of the last traces were sent'));
   assert.equal(collector.spans.filter(({ name }) => name === 'POST /dev/ping').length, 300);
   collector.stop();
 });

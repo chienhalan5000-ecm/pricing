@@ -124,6 +124,9 @@ a text body got 422, and `null` and `"x"`, which are JSON, got 400. Found in `ca
 every body as JSON. Not JSON is 400, JSON that is no ping is 422. Both new tests in `test/errors.test.ts` were red before
 (`202 !== 400`, `400 !== 422`).
 
+The parser refuses a charset other than UTF, for example a form in ISO-8859-1, and an unknown `Content-Encoding` with 415
+before it reads the body. Nothing is stored then either. Seen in the review, there is no test for it.
+
 ## A stop while the trace collector is away (2026-12-26, ECM-53)
 
 300 pings (1,800 spans), then SIGTERM. Time of each step of `stop()` in `main.ts`:
@@ -137,13 +140,14 @@ every body as JSON. Not JSON is 400, JSON that is no ping is 422. Both new tests
 
 The first explanation, groups of 512 spans that wait for each other, was wrong: on a stop the SDK sends all groups at once.
 The time limit of the exporter (`timeoutMillis: 2000`) goes to `request.setTimeout()` of Node.js, and that clock starts when the
-connection is open. Tried alone with the same kind of agent and a limit of 500 ms: 504 ms when the connection was taken; when
-packets were dropped it never fired, and the attempt ended by itself after 21 s. So only a collector that cannot be reached at
-all held up the stop, also with 60 pings. `main.ts` now gives the whole step 2 s and then ends with code 0 and a warning.
+connection is open. Tried alone with the same kind of agent and a limit of 500 ms: 504 ms when the connection was taken. When the
+connection never opened it did not fire at all; the attempt ended after 21 s on the network of the PC, and after 129 s against a
+process with a full queue. So only a collector that cannot be reached held up the stop, also with 60 pings. `main.ts` now gives
+the whole step 2 s, and ends with code 0 and a warning when something was not sent.
 
 Tests in `test/shutdown.test.ts`, with a collector whose process hangs. Once its queue is full the kernel ignores new
 connections, the same as a network that drops packets. Before the fix that test was red (`1 !== 0`). The one with a taken
-connection was green already. Defects made on purpose: a limit of 0 turns "sends every waiting trace" red, 4 s turns
+connection already stopped in time. Defects made on purpose: a limit of 0 turns "sends every waiting trace" red, 4 s turns
 "does not even take the connection" red.
 
 Still open: a request that needs more than 6 s of the stop and a collector that is away, both at once, reach the limit of 8 s. Then
