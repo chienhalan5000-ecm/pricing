@@ -18,8 +18,14 @@ concurrency:
 
 jobs:
   scan:
+    permissions:
+      contents: read
+      packages: read
     uses: chienhalan5000-ecm/infra/.github/workflows/security-scan.yml@ecm-62-shared-ci
     with:
       images: |
-        .
-        . migrate
+        proof
+        proof leak
+    secrets:
+      npm_token: ${{ secrets.GITHUB_TOKEN }}
+      go_platform_key: ${{ secrets.GO_PLATFORM_KEY }}

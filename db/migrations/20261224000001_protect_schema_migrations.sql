@@ -4,3 +4,4 @@ REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.schema_migrations FROM pricing
 
 -- migrate:down
 GRANT INSERT, UPDATE, DELETE ON public.schema_migrations TO pricing_app;
+-- changed on purpose
