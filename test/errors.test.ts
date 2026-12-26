@@ -34,6 +34,22 @@ test('refuses unknown and wrong fields and names them', async () => {
   await problem(await service.post('/dev/ping', '[]'), 422);
 });
 
+test('refuses every body that is JSON but not a ping', async () => {
+  for (const body of ['{}', '{"id":7}', '["x"]', 'null', '"x"', ''])
+    await problem(await service.post('/dev/ping', body), 422);
+  await problem(await fetch(`${service.url}/dev/ping`, { method: 'POST' }), 422);
+  await problem(await service.post(`/dev/ping?id=${id}`, {}), 422);
+});
+
+test('answers 400 when the body is not JSON, whatever its content type says', async () => {
+  const form = crypto.randomUUID();
+  for (const type of ['application/json', 'application/x-www-form-urlencoded', 'text/plain']) {
+    await problem(await service.post('/dev/ping', `id=${form}`, { 'content-type': type }), 400);
+  }
+  const { rowCount } = await database.admin.query('SELECT FROM dev_ping WHERE id = $1', [form]);
+  assert.equal(rowCount, 0);
+});
+
 test('answers problem+json when the request does not reach a handler', async () => {
   await problem(await service.post('/dev/ping', '{"id":'), 400);
   await problem(await service.post('/dev/ping', { id: 'x'.repeat(200_000) }), 413);

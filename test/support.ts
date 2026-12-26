@@ -3,10 +3,11 @@ import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { type AddressInfo, connect as connectTo, createServer as createTcpServer } from 'node:net';
+import { type AddressInfo, connect as connectTo, createServer as createTcpServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { Worker } from 'node:worker_threads';
 import { Client } from 'pg';
 
 type Role = 'migrate' | 'app' | 'relay';
@@ -221,6 +222,7 @@ type OtlpBody = {
 /** Receives spans the way the OpenTelemetry Collector does. */
 export class Collector {
   readonly spans: Span[] = [];
+  answersAfter = 0; // ms
   readonly server = createServer((request, response) => {
     let body = '';
     request.on('data', (chunk: Buffer) => (body += chunk.toString()));
@@ -233,7 +235,8 @@ export class Collector {
           }
         }
       }
-      response.setHeader('content-type', 'application/json').end('{}');
+      response.setHeader('content-type', 'application/json');
+      setTimeout(() => response.end('{}'), this.answersAfter);
     });
   });
 
@@ -251,5 +254,40 @@ export class Collector {
   stop(): void {
     this.server.close();
     this.server.closeAllConnections();
+  }
+}
+
+/**
+ * A collector whose process hangs: it never answers. The kernel still takes connections for it (`taken`) until its queue
+ * is full, and then ignores new ones (`ignored`), the same as a network that drops every packet.
+ */
+export class HungCollector {
+  readonly #sockets: Socket[] = [];
+  #worker!: Worker;
+  url = '';
+
+  static async start(connections: 'taken' | 'ignored'): Promise<HungCollector> {
+    const collector = new HungCollector();
+    collector.#worker = new Worker(
+      `const { parentPort, workerData } = require('node:worker_threads');
+       const server = require('node:net').createServer();
+       server.listen({ port: 0, host: '127.0.0.1', backlog: workerData }, () => {
+         parentPort.postMessage(server.address().port);
+         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+       });`,
+      { eval: true, workerData: connections === 'ignored' ? 1 : 511 },
+    );
+    const [port] = (await once(collector.#worker, 'message')) as [number];
+    collector.url = `http://127.0.0.1:${port}`;
+    if (connections === 'ignored') {
+      for (let i = 0; i < 4; i++) collector.#sockets.push(connectTo(port, '127.0.0.1').on('error', () => {}));
+      await once(collector.#sockets[0]!, 'connect');
+    }
+    return collector;
+  }
+
+  async stop(): Promise<void> {
+    for (const socket of this.#sockets) socket.destroy();
+    await this.#worker.terminate();
   }
 }
