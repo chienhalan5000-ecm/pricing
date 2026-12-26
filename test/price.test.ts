@@ -44,6 +44,12 @@ test('another shop cannot change the price', async () => {
   assert.equal(((await (await read(sku, owner)).json()) as typeof price).amount, 250_000);
 });
 
+test('another shop cannot read the price', async () => {
+  const sku = crypto.randomUUID();
+  await set(sku, price, seller());
+  assert.equal((await read(sku, seller())).status, 404);
+});
+
 test('needs a token with the right role', async () => {
   const sku = crypto.randomUUID();
   assert.equal((await read(sku, {})).status, 401);

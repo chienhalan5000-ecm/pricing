@@ -18,8 +18,8 @@ export class PriceController {
   constructor(private readonly prices: PriceService) {}
 
   @Get(':skuId')
-  read(@Param({ schema: skuSchema }) { skuId }: z.infer<typeof skuSchema>) {
-    return this.prices.read(skuId);
+  read(@Param({ schema: skuSchema }) { skuId }: z.infer<typeof skuSchema>, @FromToken() caller: Caller) {
+    return this.prices.read(skuId, caller.shopId!);
   }
 
   @Put(':skuId')

@@ -18,9 +18,9 @@ CREATE TABLE public.quote (
     unit_amount  bigint      NOT NULL CHECK (unit_amount > 0),
     total_amount bigint      NOT NULL,
     currency     char(3)     NOT NULL,
-    created_at   timestamptz NOT NULL DEFAULT now()
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (buyer_id, request_key) -- a repeated request finds its quote
 );
-CREATE INDEX quote_buyer ON public.quote (buyer_id, created_at);
 
 -- migrate:down
 DROP TABLE public.quote;

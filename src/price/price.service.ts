@@ -7,11 +7,12 @@ import type { NewPrice } from './price.controller.js';
 export class PriceService {
   constructor(private readonly database: Database) {}
 
-  async read(skuId: string) {
+  async read(skuId: string, shopId: string) {
     const price = await this.database
       .selectFrom('price')
       .select(['sku_id', 'amount', 'cost_amount', 'currency', 'version'])
       .where('sku_id', '=', skuId)
+      .where('shop_id', '=', shopId)
       .executeTakeFirst();
     if (!price) throw new NotFoundException('No such price');
     return price;

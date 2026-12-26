@@ -6,7 +6,6 @@ import { QuoteService } from './quote.service.js';
 const quoteSchema = z.strictObject({
   sku_id: z.uuid(),
   quantity: z.int().min(1).max(999),
-  unit_amount: z.int().positive().optional(),
 });
 export type NewQuote = z.infer<typeof quoteSchema>;
 
