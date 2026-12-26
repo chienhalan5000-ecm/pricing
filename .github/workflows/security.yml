@@ -17,15 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  scan:
-    permissions:
-      contents: read
-      packages: read
-    uses: chienhalan5000-ecm/infra/.github/workflows/security-scan.yml@ecm-62-shared-ci
-    with:
-      images: |
-        proof
-        proof leak
-    secrets:
-      npm_token: ${{ secrets.GITHUB_TOKEN }}
-      go_platform_key: ${{ secrets.GO_PLATFORM_KEY }}
+  by-tag:
+    uses: chienhalan5000-ecm/infra/.github/workflows/security-scan.yml@proof-ecm-62
+  by-branch:
+    uses: chienhalan5000-ecm/infra/.github/workflows/security-scan.yml@proof-ecm-62-main
