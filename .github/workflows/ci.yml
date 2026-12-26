@@ -15,4 +15,4 @@ concurrency:
 
 jobs:
   check:
-    uses: chienhalan5000-ecm/infra/.github/workflows/nestjs.yml@ecm-62-shared-ci
+    uses: chienhalan5000-ecm/infra/.github/workflows/nestjs.yml@v1.0.0
