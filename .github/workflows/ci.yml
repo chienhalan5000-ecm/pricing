@@ -15,4 +15,9 @@ concurrency:
 
 jobs:
   check:
-    uses: chienhalan5000-ecm/infra/.github/workflows/nestjs.yml@v1.0.0
+    permissions:
+      contents: read
+      packages: read
+    uses: chienhalan5000-ecm/infra/.github/workflows/nestjs.yml@v1.3.0
+    secrets:
+      npm_token: ${{ secrets.GITHUB_TOKEN }}

@@ -1,7 +1,8 @@
 FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS build
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
-RUN npm ci
+# The token reads the package nest-platform. It is there for this one command and in no layer.
+RUN --mount=type=secret,id=npm_token,required=true NODE_AUTH_TOKEN="$(cat /run/secrets/npm_token)" npm ci
 COPY tsconfig.json tsconfig.build.json ./
 COPY src src
 RUN npm run build && npm prune --omit=dev

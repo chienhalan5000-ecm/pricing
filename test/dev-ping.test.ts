@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { secretFile, Service, TestDatabase } from './support.ts';
+import { secretFile, Service, TestDatabase } from '@chienhalan5000-ecm/nest-platform/testing';
 
 let database: TestDatabase;
 let service: Service;

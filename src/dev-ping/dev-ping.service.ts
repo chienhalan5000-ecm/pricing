@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Database } from '../database.module.js';
+import { Database } from '../database.js';
 import { addToOutbox } from '../outbox.js';
 
 @Injectable()
