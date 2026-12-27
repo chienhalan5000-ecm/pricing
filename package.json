@@ -16,7 +16,7 @@
     "check": "prettier --check . && oxlint --type-aware --deny-warnings && tsc && npm test"
   },
   "dependencies": {
-    "@chienhalan5000-ecm/nest-platform": "0.1.0",
+    "@chienhalan5000-ecm/nest-platform": "0.1.1",
     "@nestjs/common": "12.7.6",
     "@nestjs/core": "12.7.6",
     "@nestjs/platform-node": "12.7.6",
