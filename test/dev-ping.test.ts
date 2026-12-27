@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { secretFile, Service } from '@chienhalan5000-ecm/nest-platform/testing';
+import { Collector, secretFile, Service } from '@chienhalan5000-ecm/nest-platform/testing';
 import { TestDatabase } from '@chienhalan5000-ecm/nest-platform/testing/database';
 
 let database: TestDatabase;
@@ -47,6 +47,26 @@ test('stores the row and its event', async () => {
   );
   assert.equal(new Set(events.map((event) => event.event_id)).size, 2);
   for (const event of events) assert.match(event.traceparent, new RegExp(`^00-${TRACE}-[0-9a-f]{16}-01$`));
+});
+
+test('stores the trace and span id of the request with its event', async () => {
+  const collector = await Collector.start();
+  const traced = await Service.start({
+    DATABASE_URL_FILE: secretFile(database.url('app')),
+    OTEL_EXPORTER_OTLP_ENDPOINT: collector.url,
+  });
+  const id = crypto.randomUUID();
+  await traced.post('/dev/ping', { id }, { traceparent: `00-${TRACE}-00f067aa0ba902b7-01` });
+  await traced.stop(); // sends the spans that are still in memory
+  collector.stop();
+  const request = collector.spans.find(({ name }) => name === 'POST /dev/ping');
+  assert.equal((await outbox(id))[0]?.traceparent, `00-${TRACE}-${request?.spanId}-01`);
+});
+
+test('refuses a field that the client may not set', async () => {
+  const id = crypto.randomUUID();
+  assert.equal((await service.post('/dev/ping', { id, version: 7 })).status, 422);
+  assert.equal(await storedVersion(id), 0);
 });
 
 test('uses one aggregate id however the client writes the uuid', async () => {
