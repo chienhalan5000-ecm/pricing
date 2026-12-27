@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { after, before, test } from 'node:test';
-import { connect, TestDatabase } from '@chienhalan5000-ecm/nest-platform/testing';
+import { connect, TestDatabase } from '@chienhalan5000-ecm/nest-platform/testing/database';
 
 let database: TestDatabase;
 before(async () => {

@@ -1,6 +1,6 @@
 // Writes src/database.types.ts from the real result of the migrations. Run it after every change in db/migrations.
 import { execFileSync } from 'node:child_process';
-import { TestDatabase } from '@chienhalan5000-ecm/nest-platform/testing';
+import { TestDatabase } from '@chienhalan5000-ecm/nest-platform/testing/database';
 
 const database = await TestDatabase.create();
 try {
