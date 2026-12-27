@@ -1,5 +1,8 @@
 # Results
 
+Since ECM-57 the technical code and its tests are in [nest-platform](https://github.com/chienhalan5000-ecm/nest-platform). Files named
+below that are no longer here, such as `database.module.ts` and `test/outage.test.ts`, are there.
+
 Measured 2026-12-24 on the PC (16 vCPU, 15 GB RAM, Docker 29.8). Other agents used the machine at the same time, so times
 and throughput are rough. Versions are the newest on the npm registry on that day; documentation was read in Context7
 and on docs.nestjs.com.
