@@ -21,7 +21,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: chienhalan5000-ecm/infra/.github/workflows/security-scan.yml@v1.5.0
+    uses: chienhalan5000-ecm/infra/.github/workflows/security-scan.yml@ecm-60-ci-outbox-migration
     with:
       images: |
         .
