@@ -10,7 +10,7 @@ Everything runs in containers on the PC, in `/opt/ecm/pricing`. Nothing needs No
 orphan containers of other services; ignore it and never add `--remove-orphans`.
 
     npmc() { docker compose -f test/compose.yaml run --rm pricing-test-npm "$@"; }
-    # Install. Only this command gets the token; it reads the private package nest-platform.
+    # Install. Only this command gets the token; it reads the private packages nest-platform and outbox.
     NODE_AUTH_TOKEN="$(cat /opt/ecm/secrets/github_packages_read)" \
       docker compose -f test/compose.yaml run --rm -e NODE_AUTH_TOKEN pricing-test-npm ci
     npmc run check       # what CI runs: formatter, linter, type check, build, tests; about 35 s
@@ -33,17 +33,19 @@ It listens on `http://pricing:8080` inside the network `ecm-dev`. Traces are in 
       config.ts              every environment variable, checked at start
       database.ts            `Database`: inject it to query
       database.types.ts      generated from the migrations, never edited
-      outbox.ts              `addToOutbox()`: publish an event
+      outbox.ts              `addToOutbox()`: publish an event, from the package `outbox`
     db/migrations/           dbmate, plain SQL, up and down
     test/                    starts the built service as a process, with a real PostgreSQL
 
 Start and stop, tracing, logs, errors as problem+json, the check of query parameters, `/healthz`, `/readyz`, the connection to
 PostgreSQL and the test helpers come from the package
-[nest-platform](https://github.com/chienhalan5000-ecm/nest-platform), with their tests. Change them there and raise the version here.
+[nest-platform](https://github.com/chienhalan5000-ecm/nest-platform), with their tests. Change them there and raise the version here. The same holds for the table `outbox`, its migrations and the function that
+writes it, from the package [outbox](https://github.com/chienhalan5000-ecm/outbox). Its migrations run before the ones in `db/migrations`,
+in the migrate image and in the tests, and have a list of their own, `outbox_migrations`.
 
 **`npm ci` or the image build fails with `E401` or `E403`.** On the PC: `NODE_AUTH_TOKEN` is not set, or the token in
 `/opt/ecm/secrets/github_packages_read` is missing or has expired; the owner makes a new classic token with only `read:packages`.
-In CI: this repo has lost its read access in the settings of the package, "Manage Actions access". The running service is not affected.
+In CI: this repo has lost its read access in the settings of one of the two packages, "Manage Actions access". The running service is not affected.
 
 ## Add a feature
 

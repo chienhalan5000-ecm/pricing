@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { connect, TestDatabase } from '@chienhalan5000-ecm/nest-platform/testing/database';
+import { migrate } from './database.ts';
 
 let database: TestDatabase;
 before(async () => {
@@ -19,14 +20,16 @@ async function tables(): Promise<string[]> {
 }
 
 test('migrates up, down and up again', async () => {
-  const all = ['dev_ping', 'outbox', 'schema_migrations'];
-  database.dbmate('migrate', '--strict');
+  const all = ['dev_ping', 'outbox', 'outbox_migrations', 'schema_migrations'];
+  migrate(database);
   assert.deepEqual(await tables(), all);
   for (const _ of readdirSync('db/migrations')) database.dbmate('rollback');
-  assert.deepEqual(await tables(), ['schema_migrations']);
-  const functions = await database.admin.query(`SELECT FROM pg_proc WHERE pronamespace = 'public'::regnamespace`);
-  assert.equal(functions.rowCount, 0);
-  database.dbmate('migrate', '--strict');
+  assert.deepEqual(await tables(), ['outbox', 'outbox_migrations', 'schema_migrations']);
+  const functions = await database.admin.query(
+    `SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace`,
+  );
+  assert.deepEqual(functions.rows, [{ proname: 'outbox_maintain' }]);
+  migrate(database);
   assert.deepEqual(await tables(), all);
 });
 
@@ -35,6 +38,8 @@ test('gives the app role no more than it needs', async () => {
   for (const statement of [
     'DELETE FROM schema_migrations',
     `INSERT INTO schema_migrations VALUES ('1')`,
+    'SELECT * FROM outbox_migrations',
+    `INSERT INTO outbox_migrations VALUES ('1')`,
     'SELECT * FROM outbox',
     'DELETE FROM outbox',
     'CREATE TABLE mine (id int)',

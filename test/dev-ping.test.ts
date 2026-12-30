@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { Collector, secretFile, Service } from '@chienhalan5000-ecm/nest-platform/testing';
-import { TestDatabase } from '@chienhalan5000-ecm/nest-platform/testing/database';
+import type { TestDatabase } from '@chienhalan5000-ecm/nest-platform/testing/database';
+import { migratedDatabase } from './database.ts';
 
 let database: TestDatabase;
 let service: Service;
 before(async () => {
-  database = await TestDatabase.create();
+  database = await migratedDatabase();
   service = await Service.start({ DATABASE_URL_FILE: secretFile(database.url('app')) });
 });
 after(async () => {
