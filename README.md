@@ -54,7 +54,10 @@ In CI: this repo has lost its read access in the settings of the package, "Manag
 
 Rules that are easy to miss:
 
-- Input: `@Body({ schema })` with `z.strictObject`, so unknown fields are refused. A parameter without `schema` is not checked.
+- Access: a new route answers 401 to everybody. `@Public()` from `nest-platform/http` opens one method to everybody, also without
+  logging in. Checking who calls comes with ECM-6.
+- Input: `@Body({ schema })` with `z.strictObject`, so unknown fields are refused. A route answers 500 while its body or a path
+  parameter has no `schema`. `@Query`, `@Headers` and cookies without one are not checked.
 - Every body is read as JSON, whatever its content type says. Anything else gets a 400, more than 100 kB a 413,
   and a charset other than UTF or an unknown `Content-Encoding` a 415. No body at all counts as `{}`.
 - Query parameters: declare them with `@Query('name')` or `@Query({ schema: z.strictObject({ ... }) })`. Any other one gets a
