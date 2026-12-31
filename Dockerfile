@@ -1,7 +1,7 @@
 FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS build
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
-# The token reads the package nest-platform. It is there for this one command and in no layer.
+# The token reads the packages nest-platform and outbox. It is there for this one command and in no layer.
 RUN --mount=type=secret,id=npm_token,required=true NODE_AUTH_TOKEN="$(cat /run/secrets/npm_token)" npm ci
 COPY tsconfig.json tsconfig.build.json ./
 COPY src src
@@ -9,9 +9,11 @@ RUN npm run build && npm prune --omit=dev
 
 # One-shot job: `docker build --target migrate`. Runs as <svc>_migrate before the service starts.
 FROM amacneil/dbmate:2.39.0@sha256:cf738768465232029c7f74bf0512f8e7d3a50e074ee59dcdc36843b5916b46a4 AS migrate
+COPY --from=build /app/node_modules/@chienhalan5000-ecm/outbox/migrate.sh /outbox/
+COPY --from=build /app/node_modules/@chienhalan5000-ecm/outbox/migrations /outbox/migrations
 COPY db/migrations /db/migrations
 USER 10001:10001
-ENTRYPOINT ["sh", "-ec", "DATABASE_URL=$(cat \"$DATABASE_URL_FILE\"); export DATABASE_URL; exec dbmate --no-dump-schema --migration-lock --migrations-dir /db/migrations migrate --strict"]
+ENTRYPOINT ["sh", "-ec", "DATABASE_URL=$(cat \"$DATABASE_URL_FILE\"); export DATABASE_URL; sh /outbox/migrate.sh; exec dbmate --no-dump-schema --migration-lock --migrations-dir /db/migrations migrate --strict"]
 
 # Node.js without shell and package manager.
 FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661
