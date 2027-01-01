@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import schema from '@chienhalan5000-ecm/contracts/events/pricing/pricing.dev.pinged.schema.json' with { type: 'json' };
 import { Collector, secretFile, Service } from '@chienhalan5000-ecm/nest-platform/testing';
 import type { TestDatabase } from '@chienhalan5000-ecm/nest-platform/testing/database';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
 import { migratedDatabase } from './database.ts';
 
 let database: TestDatabase;
@@ -48,6 +51,18 @@ test('stores the row and its event', async () => {
   );
   assert.equal(new Set(events.map((event) => event.event_id)).size, 2);
   for (const event of events) assert.match(event.traceparent, new RegExp(`^00-${TRACE}-[0-9a-f]{16}-01$`));
+});
+
+test('sends the payload of the contract, and nothing that is not in it', async () => {
+  const id = crypto.randomUUID();
+  await service.post('/dev/ping', { id });
+  const ajv = new Ajv2020();
+  addFormats.default(ajv);
+  // Consumers accept unknown fields. The publisher must not have any: it is a typo or data that nobody approved.
+  const validate = ajv.compile({ ...schema, additionalProperties: false });
+  const [event] = await outbox(id);
+  assert.equal(event?.type, schema.title);
+  assert.ok(validate(event.payload), ajv.errorsText(validate.errors));
 });
 
 test('stores the trace and span id of the request with its event', async () => {

@@ -10,7 +10,7 @@ Everything runs in containers on the PC, in `/opt/ecm/pricing`. Nothing needs No
 orphan containers of other services; ignore it and never add `--remove-orphans`.
 
     npmc() { docker compose -f test/compose.yaml run --rm pricing-test-npm "$@"; }
-    # Install. Only this command gets the token; it reads the private packages nest-platform and outbox.
+    # Install. Only this command gets the token; it reads the private packages nest-platform, outbox and contracts.
     NODE_AUTH_TOKEN="$(cat /opt/ecm/secrets/github_packages_read)" \
       docker compose -f test/compose.yaml run --rm -e NODE_AUTH_TOKEN pricing-test-npm ci
     npmc run check       # what CI runs: formatter, linter, type check, build, tests; about 35 s
@@ -45,7 +45,7 @@ in the migrate image and in the tests, and have a list of their own, `outbox_mig
 
 **`npm ci` or the image build fails with `E401` or `E403`.** On the PC: `NODE_AUTH_TOKEN` is not set, or the token in
 `/opt/ecm/secrets/github_packages_read` is missing or has expired; the owner makes a new classic token with only `read:packages`.
-In CI: this repo has lost its read access in the settings of one of the two packages, "Manage Actions access". The running service is not affected.
+In CI: this repo has lost its read access in the settings of one of the three packages, "Manage Actions access". The running service is not affected.
 
 ## Add a feature
 
@@ -66,6 +66,8 @@ Rules that are easy to miss:
   422, also on a route without `@Query`. A schema that is not a plain `z.object` or `z.strictObject` declares nothing.
 - Events: change the aggregate row first, then call `addToOutbox` with the same transaction. Take `aggregateId` from the
   stored row. `outbox` cannot be read or used with `returning`.
+- The schema of an event is in the package [contracts](https://github.com/chienhalan5000-ecm/contracts), a dependency of the tests only.
+  Check the payload against it, as `test/dev-ping.test.ts` does. Change it there and raise the version here, never copy it.
 - Errors: throw a Nest `HttpException`; its text goes to the client. Any other error becomes a 500 without details.
 - No answer from the database becomes a 503 by itself. The change may or may not be stored, because even a COMMIT can go
   unanswered. The caller may repeat the request, so a write that must not happen twice needs a key that recognises the repeat.
